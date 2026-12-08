@@ -78,5 +78,48 @@ jobs:
               CGFloat size = MIN((width - gap * 4) / 5, height);
               NSInteger bars = MAX(0, MIN(4, self.numberOfActiveBars));
               NSInteger filled = (bars * 5 + 2) / 4;
-              UIColor *color
+                            UIColor *color = self.activeColor ?: self.tintColor;
+
+              for (NSInteger i = 0; i < 5; i++) {
+                  CALayer *dot = [CALayer layer];
+                  dot.frame = CGRectMake(i * (size + gap), (height - size) / 2, size, size);
+                  dot.cornerRadius = size / 2;
+                  dot.borderWidth = 0.7;
+                  dot.borderColor = color.CGColor;
+                  if (i < filled) dot.backgroundColor = color.CGColor;
+                  [dots addSublayer:dot];
+              }
+              [CATransaction commit];
+          }
+
+          - (void)layoutSubviews {
+              %orig;
+              [self drawDots];
+          }
+
+          - (void)setNumberOfActiveBars:(NSInteger)bars {
+              %orig;
+              [self setNeedsLayout];
+          }
+
+          - (void)setActiveColor:(UIColor *)color {
+              %orig;
+              [self setNeedsLayout];
+          }
+
+          %end
+          EOF
+
+      - name: Build
+        run: |
+          export THEOS="$HOME/theos"
+          cd SignalDots
+          gmake package FINALPACKAGE=1
+
+      - name: Save the deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: SignalDots-deb
+          path: SignalDots/packages/*.deb
+
 
