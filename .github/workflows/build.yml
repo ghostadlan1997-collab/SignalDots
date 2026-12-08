@@ -1,0 +1,82 @@
+name: Build SignalDots
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Get tools
+        run: |
+          brew install ldid make
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+
+      - name: Write tweak files
+        run: |
+          mkdir SignalDots && cd SignalDots
+
+          cat > Makefile <<'EOF'
+          TARGET := iphone:clang:latest:15.0
+          ARCHS = arm64 arm64e
+          THEOS_PACKAGE_SCHEME = rootless
+          include $(THEOS)/makefiles/common.mk
+          TWEAK_NAME = SignalDots
+          SignalDots_FILES = Tweak.x
+          SignalDots_CFLAGS = -fobjc-arc
+          SignalDots_FRAMEWORKS = UIKit QuartzCore
+          include $(THEOS_MAKE_PATH)/tweak.mk
+          EOF
+
+          cat > control <<'EOF'
+          Package: com.custom.signaldots
+          Name: SignalDots
+          Version: 0.1
+          Architecture: iphoneos-arm64
+          Description: iOS 7 style cellular signal dots
+          Maintainer: me
+          Author: me
+          Section: Tweaks
+          Depends: mobilesubstrate, firmware (>= 15.0)
+          EOF
+
+          cat > SignalDots.plist <<'EOF'
+          { Filter = { Bundles = ( "com.apple.UIKit" ); }; }
+          EOF
+
+          cat > Tweak.x <<'EOF'
+          #import <UIKit/UIKit.h>
+          #import <objc/runtime.h>
+
+          @interface _UIStatusBarCellularSignalView : UIView
+          @property (nonatomic) NSInteger numberOfActiveBars;
+          @property (nonatomic, copy) UIColor *activeColor;
+          - (void)drawDots;
+          @end
+
+          static char kDotsKey;
+
+          %hook _UIStatusBarCellularSignalView
+
+          %new
+          - (void)drawDots {
+              CALayer *dots = objc_getAssociatedObject(self, &kDotsKey);
+              if (!dots) {
+                  dots = [CALayer layer];
+                  objc_setAssociatedObject(self, &kDotsKey, dots, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+              }
+              CGFloat width = self.bounds.size.width;
+              CGFloat height = self.bounds.size.height;
+              if (width <= 0 || height <= 0) return;
+
+              [CATransaction begin];
+              [CATransaction setDisableActions:YES];
+              if (dots.superlayer != self.layer) [self.layer addSublayer:dots];
+              for (CALayer *layer in self.layer.sublayers) layer.hidden = (layer != dots);
+              dots.frame = self.bounds;
+              dots.sublayers = nil;
+
+              CGFloat gap = 1.0;
+              CGFloat size = MIN((width - gap * 4) / 5, height);
+              NSInteger bars = MAX(0, MIN(4, self.numberOfActiveBars));
+              NSInteger filled = (bars * 5 + 2) / 4;
+              UIColor *color
+
